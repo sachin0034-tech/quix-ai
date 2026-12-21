@@ -1,5 +1,5 @@
 import { adminModuleQuizzes, adminSchema } from "@/lib/server/admin-data";
-import { MODULE_BANK, MODULE_QUIZZES } from "@/lib/bank/module-bank";
+import { getLevel } from "@/lib/bank";
 import { PageHead, SchemaBanner } from "../_components/ui";
 import ModuleQuizzesClient from "./ModuleQuizzesClient";
 
@@ -8,17 +8,20 @@ export const dynamic = "force-dynamic";
 export default async function ModuleQuizzesPage() {
   const [data, schema] = await Promise.all([adminModuleQuizzes(), adminSchema()]);
 
-  // Summarise the hardcoded dev modules for the admin read-only view
-  const devCourseModules = MODULE_QUIZZES.map((mq) => ({
+  // The Developer modules: the module question set of every level, read from the database (edit them on the Questions page)
+  const levels = await Promise.all([1, 2, 3].map((n) => getLevel(n)));
+  const devCourseModules = levels[0].quizzes.map((mq) => ({
     name: mq.name,
     description: mq.description,
     position: mq.position,
-    questions: MODULE_BANK.filter((q) => q.submoduleName === mq.name).map((q) => ({
-      id: q.id,
-      question: q.question,
-      answer: q.answer,
-      difficulty: q.difficulty,
-    })),
+    questions: levels.flatMap((l, i) =>
+      l.bank.filter((q) => q.submoduleName === mq.name).map((q) => ({
+        id: q.id,
+        question: `[Level ${i + 1}] ${q.question}`,
+        answer: q.answer,
+        difficulty: q.difficulty,
+      }))
+    ),
   }));
 
   return (

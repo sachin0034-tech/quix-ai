@@ -62,7 +62,8 @@ export async function POST(req: Request) {
 
   const count = Number(body.questionCount);
   const minutes = Number(body.timerMinutes);
-  const { bank } = await getLevel(level);
+  // The full mock draws from every question of the level: its module question set and the level's other questions
+  const { mock: bank } = await getLevel(level);
   const maxQ = bank.length;
   if (!Number.isInteger(count) || count < Math.min(FULL_MOCK_MIN_QUESTIONS, maxQ) || count > Math.min(FULL_MOCK_MAX_QUESTIONS, maxQ)) {
     return bad(`Choose between ${Math.min(FULL_MOCK_MIN_QUESTIONS, maxQ)} and ${Math.min(FULL_MOCK_MAX_QUESTIONS, maxQ)} questions`);

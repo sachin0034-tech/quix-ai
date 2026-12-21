@@ -46,6 +46,7 @@ async function levelCounts(): Promise<LevelCounts> {
   const [one, two, three] = [await getLevel(1), await getLevel(2), await getLevel(3)];
   return {
     total: { 1: one.bank.length, 2: two.bank.length, 3: three.bank.length },
+    mock: { 1: one.mock.length, 2: two.mock.length, 3: three.mock.length },
     modules: { 1: byModule(one.bank), 2: byModule(two.bank), 3: byModule(three.bank) },
   };
 }

@@ -48,6 +48,8 @@ export interface BankQuestion {
   level?: number;
   /** True for questions written for module quizzes: they appear there but not in the exam-weighted practice modes */
   moduleOnly?: boolean;
+  /** True for the questions of the module question sets (Levels 1-3): the By Module quizzes draw only from these. Every other question is for the full mock. */
+  moduleQuiz?: boolean;
   /** 1..5 when the question is part of its domain's demo, else null */
   demoOrder?: number | null;
   /** Where to read about the topic; derived from the submodule's Skill Jar topics */

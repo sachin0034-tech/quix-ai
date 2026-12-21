@@ -68,10 +68,10 @@ export const MODULE_BANK: BankQuestion[] = toBank(raw, ID_BASE);
  */
 const PLANNED_MODULES: readonly number[] = [1];
 
-const quizzes = (modules: RawModule[], bank: BankQuestion[]): ModuleQuiz[] =>
+const quizzes = (modules: RawModule[], bank: BankQuestion[], planned = true): ModuleQuiz[] =>
   modules.map((m) => {
     const extras = bank.filter((q) => q.submoduleName === moduleName(m.module));
-    const plan = PLANNED_MODULES.includes(m.module) ? extras.slice(0, MODULE_SIZE).map((q) => q.id) : undefined;
+    const plan = planned && PLANNED_MODULES.includes(m.module) ? extras.slice(0, MODULE_SIZE).map((q) => q.id) : undefined;
     return { name: moduleName(m.module), description: m.title, position: m.module, lessons: [], extras, plan };
   });
 
@@ -88,20 +88,33 @@ const MODULE_OF_COURSE: Record<string, number> = {
   "Accelerators, IP & Deployment": 5,
 };
 
+/** What a Developer level holds: the questions of its By Module quizzes, those quizzes, and the pool of its full mock */
+export interface LevelSet {
+  /** The module question set of the level: the only questions the By Module quizzes draw from */
+  bank: BankQuestion[];
+  quizzes: ModuleQuiz[];
+  /** Full mock pool of the level: the module question set plus the level's other questions in the bank */
+  mock: BankQuestion[];
+}
+
 /**
- * A database level (2 or 3) as the database holds it: questions stored with that level, regrouped into Modules 1-5
- * by their course. Returns null when the database has none.
+ * A database level (1, 2 or 3) as the database holds it, regrouped into Modules 1-5 by course.
+ * By Module quizzes use only the module question set (moduleQuiz); the full mock also takes the level's other questions.
+ * Questions keep their own lesson link (resources), which is what shows under an explanation.
+ * Returns null when the database holds no module question set for the level.
  */
-export function levelFromDatabase(bank: BankQuestion[], level: number): { bank: BankQuestion[]; quizzes: ModuleQuiz[] } | null {
+export function levelFromDatabase(bank: BankQuestion[], level: number): LevelSet | null {
   const titles = new Map(raw.map((m) => [m.module, m.title]));
-  const ofLevel = bank
-    .filter((q) => q.track === "developer" && q.level === level && q.submoduleName != null && MODULE_OF_COURSE[q.submoduleName] != null)
-    .map<BankQuestion>((q) => {
-      const n = MODULE_OF_COURSE[q.submoduleName as string];
-      return { ...q, domain: `${moduleName(n)}: ${titles.get(n)}`, submoduleName: moduleName(n), moduleOnly: true, resources: q.resources?.length ? q.resources : courseLink(n) };
-    });
-  if (!ofLevel.length) return null;
-  return { bank: ofLevel, quizzes: quizzes(raw, ofLevel) };
+  const regroup = (q: BankQuestion): BankQuestion => {
+    const n = MODULE_OF_COURSE[q.submoduleName as string];
+    return { ...q, domain: `${moduleName(n)}: ${titles.get(n)}`, submoduleName: moduleName(n), moduleOnly: true, resources: q.resources?.length ? q.resources : courseLink(n) };
+  };
+  const inLevel = bank.filter((q) => q.track === "developer" && (q.level ?? 1) === level && q.submoduleName != null && MODULE_OF_COURSE[q.submoduleName] != null);
+  const set = inLevel.filter((q) => q.moduleQuiz).map(regroup);
+  if (!set.length) return null;
+  const others = inLevel.filter((q) => !q.moduleQuiz).map(regroup);
+  // Random draw: the planned quiz order of the built-in Module 1 file does not apply to the database set
+  return { bank: set, quizzes: quizzes(raw, set, false), mock: [...set, ...others] };
 }
 
 /** Far above the Level 1 ids (and any database id), so the built-in Level 2 questions can never collide with them */
@@ -112,7 +125,7 @@ const level2Raw = (level2Data as { modules: RawModule[] }).modules;
  * Level 2 as built into the code: the five module files in level-2/, stored with level 2 and module-only like the
  * database's questions. The caller uses it only while the database holds no Level 2 questions.
  */
-export function levelFromCode(): { bank: BankQuestion[]; quizzes: ModuleQuiz[] } {
+export function levelFromCode(): LevelSet {
   const bank = toBank(level2Raw, LEVEL2_ID_BASE, 2);
-  return { bank, quizzes: quizzes(level2Raw, bank) };
+  return { bank, quizzes: quizzes(level2Raw, bank), mock: bank };
 }

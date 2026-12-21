@@ -20,6 +20,8 @@ type Screen = "home" | "full-mock-config";
 /** What each level holds: its total question count, and the count of each module (Level 1 counts come from `meta`) */
 export interface LevelCounts {
   total: Record<number, number>;
+  /** Size of each level's full mock pool */
+  mock: Record<number, number>;
   modules: Record<number, Record<string, number>>;
 }
 
@@ -47,6 +49,7 @@ export default function DeveloperTrackClient({ meta, levels }: { meta: TrackMeta
   /** The module whose setup dialog is open */
   const [picking, setPicking] = useState<{ name: string; description: string; count: number } | null>(null);
   const moduleTotal = levels.total[level] ?? 0;
+  const mockTotal = levels.mock[level] ?? moduleTotal;
   const [fullBusy, setFullBusy] = useState(false);
   const [moduleBusy, setModuleBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -67,7 +70,7 @@ export default function DeveloperTrackClient({ meta, levels }: { meta: TrackMeta
   async function startFullMock() {
     setFullBusy(true);
     setError("");
-    const r = await startDevFullMock({ questionCount: Math.min(questionCount, moduleTotal), timerMinutes, level });
+    const r = await startDevFullMock({ questionCount: Math.min(questionCount, mockTotal), timerMinutes, level });
     if ("id" in r) router.push(`/quiz/${r.id}`);
     else {
       setError(r.error);
@@ -100,7 +103,7 @@ export default function DeveloperTrackClient({ meta, levels }: { meta: TrackMeta
     { name: "Module 5", description: "Accelerators, IP & Deployment", count: 12 },
   ];
 
-  const maxQuestions = Math.min(FULL_MOCK_MAX_QUESTIONS, moduleTotal);
+  const maxQuestions = Math.min(FULL_MOCK_MAX_QUESTIONS, mockTotal);
   const effectiveCount = Math.max(FULL_MOCK_MIN_QUESTIONS, Math.min(questionCount, maxQuestions));
 
   return (
@@ -192,7 +195,7 @@ export default function DeveloperTrackClient({ meta, levels }: { meta: TrackMeta
                       min={FULL_MOCK_MIN_QUESTIONS}
                       max={maxQuestions}
                       onChange={setQuestionCount}
-                      endNote={`Max ${moduleTotal} questions (${modules.length} modules)`}
+                      endNote={`Max ${mockTotal} questions (${modules.length} modules)`}
                     />
                     <RangeField
                       label="Time Limit (Minutes)"

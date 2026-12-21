@@ -3,7 +3,7 @@ import { DEMO_SIZE, TRACKS, TRACK_IDS, type DocLink, type DomainDef, type SubSki
 import { parseAnswer, requiredPicks } from "@/lib/answers";
 import { db } from "@/lib/server/db";
 import { CODE_BANK } from "./code-bank";
-import { levelFromCode, levelFromDatabase, MODULE_BANK, MODULE_QUIZZES } from "./module-bank";
+import { levelFromCode, levelFromDatabase, MODULE_BANK, MODULE_QUIZZES, type LevelSet } from "./module-bank";
 
 /**
  * Question bank and exam blueprint. SERVER ONLY: it carries answer keys, so only API routes and
@@ -40,7 +40,7 @@ interface QuestionRow {
   id: number; module_id: number; section: string; difficulty: string; question: string;
   option_a: string; option_b: string; option_c: string; option_d: string; answer: string;
   explanation?: string | null; order_index?: number;
-  submodule_id?: number | null; demo_order?: number | null; topic_id?: number | null; module_only?: boolean | null; level?: number | null;
+  submodule_id?: number | null; demo_order?: number | null; topic_id?: number | null; module_only?: boolean | null; module_quiz?: boolean | null; level?: number | null;
 }
 interface MemberRow { id?: number; topic_id: number; question_id: number }
 interface SubmoduleRow { id: number; module_id: number; title: string; description?: string | null; order_index?: number | null; course_position?: number | null }
@@ -163,6 +163,7 @@ export function buildFromRows(
       lessonName: lessonOf(r)?.lesson ?? null,
       submoduleName: r.submodule_id != null ? (submoduleNames.get(r.submodule_id) ?? null) : null,
       moduleOnly: r.module_only === true,
+      moduleQuiz: r.module_quiz === true,
       level: r.level === 2 || r.level === 3 ? r.level : 1,
       demoOrder: r.demo_order != null && r.demo_order >= 1 && r.demo_order <= DEMO_SIZE ? r.demo_order : null,
       resources: resourcesOf(r),
@@ -235,7 +236,7 @@ export const moduleQuestions = (m: ModuleQuiz): BankQuestion[] => [...m.lessons.
 /** Kept for tests and callers that only need the question mapping. */
 export const rowsToBank = (modules: ModuleRow[], rows: QuestionRow[]) => buildFromRows(modules, [], rows).bank;
 
-interface Loaded { at: number; domains: Blueprint; bank: BankQuestion[]; modules: Record<TrackId, ModuleQuiz[]>; levels: Record<number, { bank: BankQuestion[]; quizzes: ModuleQuiz[] }>; source: "database" | "code" }
+interface Loaded { at: number; domains: Blueprint; bank: BankQuestion[]; modules: Record<TrackId, ModuleQuiz[]>; levels: Record<number, LevelSet>; source: "database" | "code" }
 let cache: Loaded | null = null;
 
 const defaults = (): Blueprint => ({ associate: [...TRACKS.associate.domains], developer: [...TRACKS.developer.domains] });
@@ -269,18 +270,16 @@ async function load(): Promise<Loaded> {
     }
   }
   const base = result ?? { at: Date.now(), domains: defaults(), bank: CODE_BANK, modules: { associate: [], developer: [] }, source: "code" as const };
-  // The Developer By Module exams are Modules 1-5 from the module question files, whatever the database holds
-  // Levels 2 and 3 come from the database: the questions stored with that level (empty while there are none)
-  const empty = { bank: [], quizzes: [] };
-  // Level 2 falls back to the questions built into the code (level-2/*.md) while the database holds none
-  const level2 = levelFromDatabase(base.bank, 2);
-  const levels = {
-    1: { bank: MODULE_BANK, quizzes: MODULE_QUIZZES },
-    2: level2 ?? levelFromCode(),
-    3: levelFromDatabase(base.bank, 3) ?? empty,
-  };
-  // Built-in Level 2 questions must be answerable too, so they join the bank (the database's own already are)
-  cache = { ...base, bank: [...base.bank, ...MODULE_BANK, ...(level2 ? [] : levels[2].bank)], modules: { ...base.modules, developer: MODULE_QUIZZES }, levels };
+  // The Developer By Module exams (Levels 1-3) are the module question sets stored in the database. Only when the database
+  // has none (no database, or the sets are not seeded yet) do Level 1 and Level 2 fall back to the questions built into the code.
+  const empty: LevelSet = { bank: [], quizzes: [], mock: [] };
+  const fromDb = (level: number) => levelFromDatabase(base.bank, level);
+  const builtIn: LevelSet = { bank: MODULE_BANK, quizzes: MODULE_QUIZZES, mock: MODULE_BANK };
+  const one = fromDb(1);
+  const two = fromDb(2);
+  const levels = { 1: one ?? builtIn, 2: two ?? levelFromCode(), 3: fromDb(3) ?? empty };
+  // Built-in questions must be answerable too, so they join the bank (the database's own already are)
+  cache = { ...base, bank: [...base.bank, ...(one ? [] : MODULE_BANK), ...(two ? [] : levels[2].bank)], modules: { ...base.modules, developer: levels[1].quizzes }, levels };
   return cache;
 }
 
@@ -316,7 +315,7 @@ export async function allTrackBank(track: TrackId): Promise<BankQuestion[]> {
 }
 
 /** The Developer By Module questions and quizzes of a level (1, 2 or 3) */
-export async function getLevel(level: number): Promise<{ bank: BankQuestion[]; quizzes: ModuleQuiz[] }> {
+export async function getLevel(level: number): Promise<LevelSet> {
   const { levels } = await load();
   return levels[level] ?? levels[1];
 }
