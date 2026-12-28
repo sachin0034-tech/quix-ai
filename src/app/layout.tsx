@@ -14,6 +14,7 @@ const golosText = Golos_Text({
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
+  verification: { google: "mVrctcPESLb4xXSX5DCAwcM-IMII2AKelDmX3Micei4" },
   title: "Claude Certification Practice Quiz (CCAO-F & CCDV-F) | Free",
   description: "Claude certification practice tests for CCAO-F and CCDV-F. Free mock exams, instant feedback, a 1,000-point readiness score and study plan.",
   keywords: ["claude certification", "anthropic certification", "claude developer certification mock test", "claude mock test", "claude certified associate", "claude certified developer"],
